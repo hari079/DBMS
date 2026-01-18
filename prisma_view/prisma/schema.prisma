@@ -1,0 +1,272 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model ai_model_versions {
+  model_version_id      Int                     @id @default(autoincrement())
+  version_name          String                  @unique @db.VarChar(50)
+  model_type            String                  @db.VarChar(50)
+  model_path            String?                 @db.VarChar(255)
+  accuracy              Decimal?                @db.Decimal(5, 2)
+  precision             Decimal?                @db.Decimal(5, 2)
+  recall                Decimal?                @db.Decimal(5, 2)
+  f1_score              Decimal?                @db.Decimal(5, 2)
+  training_date         DateTime?               @db.Date
+  is_active             Boolean?                @default(false)
+  description           String?
+  created_at            DateTime?               @default(now()) @db.Timestamp(6)
+  arrhythmia_detections arrhythmia_detections[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model alerts {
+  alert_id              Int                    @id @default(autoincrement())
+  patient_id            Int?
+  detection_id          Int?
+  alert_type            String                 @db.VarChar(50)
+  severity              String                 @db.VarChar(20)
+  message               String
+  is_read               Boolean?               @default(false)
+  read_by_doctor_id     Int?
+  read_at               DateTime?              @db.Timestamp(6)
+  created_at            DateTime?              @default(now()) @db.Timestamp(6)
+  arrhythmia_detections arrhythmia_detections? @relation(fields: [detection_id], references: [detection_id], onUpdate: NoAction)
+  patients              patients?              @relation(fields: [patient_id], references: [patient_id], onDelete: Cascade, onUpdate: NoAction)
+  doctors               doctors?               @relation(fields: [read_by_doctor_id], references: [doctor_id], onUpdate: NoAction)
+
+  @@index([is_read], map: "idx_alerts_is_read")
+  @@index([patient_id], map: "idx_alerts_patient")
+  @@index([severity], map: "idx_alerts_severity")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model arrhythmia_detections {
+  detection_id           Int                @id @default(autoincrement())
+  reading_id             Int?
+  session_id             Int?
+  model_version_id       Int?
+  arrhythmia_type        String             @db.VarChar(50)
+  confidence_score       Decimal?           @db.Decimal(5, 2)
+  severity               String?            @db.VarChar(20)
+  is_confirmed           Boolean?           @default(false)
+  confirmed_by_doctor_id Int?
+  confirmation_notes     String?
+  detected_at            DateTime           @db.Timestamp(6)
+  created_at             DateTime?          @default(now()) @db.Timestamp(6)
+  confirmed_at           DateTime?          @db.Timestamp(6)
+  alerts                 alerts[]
+  doctors                doctors?           @relation(fields: [confirmed_by_doctor_id], references: [doctor_id], onUpdate: NoAction)
+  ai_model_versions      ai_model_versions? @relation(fields: [model_version_id], references: [model_version_id], onDelete: NoAction, onUpdate: NoAction)
+  ecg_readings           ecg_readings?      @relation(fields: [reading_id], references: [reading_id], onDelete: Cascade, onUpdate: NoAction)
+  patient_sessions       patient_sessions?  @relation(fields: [session_id], references: [session_id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([session_id], map: "idx_arrhythmia_detections_session")
+  @@index([severity], map: "idx_arrhythmia_detections_severity")
+  @@index([arrhythmia_type], map: "idx_arrhythmia_detections_type")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model doctor_nurse_assignments {
+  assignment_id Int       @id @default(autoincrement())
+  doctor_id     Int?
+  nurse_id      Int?
+  assigned_date DateTime? @default(dbgenerated("CURRENT_DATE")) @db.Date
+  status        String?   @default("active") @db.VarChar(20)
+  doctors       doctors?  @relation(fields: [doctor_id], references: [doctor_id], onDelete: Cascade, onUpdate: NoAction)
+  nurses        nurses?   @relation(fields: [nurse_id], references: [nurse_id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([doctor_id, nurse_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model doctor_patient_assignments {
+  assignment_id Int       @id @default(autoincrement())
+  doctor_id     Int?
+  patient_id    Int?
+  assigned_date DateTime? @default(dbgenerated("CURRENT_DATE")) @db.Date
+  status        String?   @default("active") @db.VarChar(20)
+  doctors       doctors?  @relation(fields: [doctor_id], references: [doctor_id], onDelete: Cascade, onUpdate: NoAction)
+  patients      patients? @relation(fields: [patient_id], references: [patient_id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([doctor_id, patient_id])
+}
+
+model doctors {
+  doctor_id                  Int                          @id @default(autoincrement())
+  user_id                    Int?                         @unique
+  first_name                 String                       @db.VarChar(50)
+  last_name                  String                       @db.VarChar(50)
+  license_number             String                       @unique @db.VarChar(50)
+  specialization             String?                      @db.VarChar(100)
+  phone                      String?                      @db.VarChar(20)
+  hospital_name              String?                      @db.VarChar(100)
+  created_at                 DateTime?                    @default(now()) @db.Timestamp(6)
+  alerts                     alerts[]
+  arrhythmia_detections      arrhythmia_detections[]
+  doctor_nurse_assignments   doctor_nurse_assignments[]
+  doctor_patient_assignments doctor_patient_assignments[]
+  users                      users?                       @relation(fields: [user_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction)
+  patient_medications        patient_medications[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model ecg_readings {
+  reading_id            Int                     @id @default(autoincrement())
+  session_id            Int?
+  timestamp             DateTime                @db.Timestamp(6)
+  heart_rate            Int?
+  ecg_signal_data       Json?
+  rr_interval_ms        Int?
+  qrs_duration_ms       Int?
+  qt_interval_ms        Int?
+  pr_interval_ms        Int?
+  st_segment_elevation  Decimal?                @db.Decimal(5, 2)
+  signal_quality        Decimal?                @db.Decimal(5, 2)
+  created_at            DateTime?               @default(now()) @db.Timestamp(6)
+  arrhythmia_detections arrhythmia_detections[]
+  patient_sessions      patient_sessions?       @relation(fields: [session_id], references: [session_id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([heart_rate], map: "idx_ecg_readings_heart_rate")
+  @@index([session_id], map: "idx_ecg_readings_session")
+  @@index([timestamp], map: "idx_ecg_readings_timestamp")
+}
+
+model medications {
+  medication_id       Int                   @id @default(autoincrement())
+  medication_name     String                @db.VarChar(100)
+  dosage_form         String?               @db.VarChar(50)
+  strength            String?               @db.VarChar(50)
+  description         String?
+  created_at          DateTime?             @default(now()) @db.Timestamp(6)
+  patient_medications patient_medications[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model nurse_patient_assignments {
+  assignment_id Int       @id @default(autoincrement())
+  nurse_id      Int?
+  patient_id    Int?
+  assigned_date DateTime? @default(dbgenerated("CURRENT_DATE")) @db.Date
+  status        String?   @default("active") @db.VarChar(20)
+  nurses        nurses?   @relation(fields: [nurse_id], references: [nurse_id], onDelete: Cascade, onUpdate: NoAction)
+  patients      patients? @relation(fields: [patient_id], references: [patient_id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([nurse_id, patient_id])
+}
+
+model nurses {
+  nurse_id                  Int                         @id @default(autoincrement())
+  user_id                   Int?                        @unique
+  first_name                String                      @db.VarChar(50)
+  last_name                 String                      @db.VarChar(50)
+  license_number            String                      @unique @db.VarChar(50)
+  department                String?                     @db.VarChar(100)
+  phone                     String?                     @db.VarChar(20)
+  hospital_name             String?                     @db.VarChar(100)
+  created_at                DateTime?                   @default(now()) @db.Timestamp(6)
+  doctor_nurse_assignments  doctor_nurse_assignments[]
+  nurse_patient_assignments nurse_patient_assignments[]
+  users                     users?                      @relation(fields: [user_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model patient_medications {
+  prescription_id Int          @id @default(autoincrement())
+  patient_id      Int?
+  medication_id   Int?
+  doctor_id       Int?
+  dosage          String?      @db.VarChar(50)
+  frequency       String?      @db.VarChar(50)
+  start_date      DateTime?    @db.Date
+  end_date        DateTime?    @db.Date
+  status          String?      @default("active") @db.VarChar(20)
+  notes           String?
+  prescribed_at   DateTime?    @default(now()) @db.Timestamp(6)
+  doctors         doctors?     @relation(fields: [doctor_id], references: [doctor_id], onUpdate: NoAction)
+  medications     medications? @relation(fields: [medication_id], references: [medication_id], onDelete: Cascade, onUpdate: NoAction)
+  patients        patients?    @relation(fields: [patient_id], references: [patient_id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model patient_sessions {
+  session_id            Int                     @id @default(autoincrement())
+  patient_id            Int?
+  device_id             Int?
+  session_start_time    DateTime                @db.Timestamp(6)
+  session_end_time      DateTime?               @db.Timestamp(6)
+  duration_minutes      Int?
+  average_heart_rate    Int?
+  min_heart_rate        Int?
+  max_heart_rate        Int?
+  status                String?                 @default("active") @db.VarChar(20)
+  notes                 String?
+  created_at            DateTime?               @default(now()) @db.Timestamp(6)
+  arrhythmia_detections arrhythmia_detections[]
+  ecg_readings          ecg_readings[]
+  wearable_devices      wearable_devices?       @relation(fields: [device_id], references: [device_id], onUpdate: NoAction)
+  patients              patients?               @relation(fields: [patient_id], references: [patient_id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([patient_id], map: "idx_patient_sessions_patient")
+  @@index([status], map: "idx_patient_sessions_status")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model patients {
+  patient_id                 Int                          @id @default(autoincrement())
+  user_id                    Int?                         @unique
+  first_name                 String                       @db.VarChar(50)
+  last_name                  String                       @db.VarChar(50)
+  date_of_birth              DateTime                     @db.Date
+  gender                     String?                      @db.VarChar(10)
+  phone                      String?                      @db.VarChar(20)
+  address                    String?
+  emergency_contact_name     String?                      @db.VarChar(100)
+  emergency_contact_phone    String?                      @db.VarChar(20)
+  medical_history            String?
+  created_at                 DateTime?                    @default(now()) @db.Timestamp(6)
+  updated_at                 DateTime?                    @default(now()) @db.Timestamp(6)
+  alerts                     alerts[]
+  doctor_patient_assignments doctor_patient_assignments[]
+  nurse_patient_assignments  nurse_patient_assignments[]
+  patient_medications        patient_medications[]
+  patient_sessions           patient_sessions[]
+  users                      users?                       @relation(fields: [user_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction)
+  wearable_devices           wearable_devices[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model users {
+  user_id       Int       @id @default(autoincrement())
+  username      String    @unique @db.VarChar(50)
+  email         String    @unique @db.VarChar(100)
+  password_hash String    @db.VarChar(255)
+  user_type     String    @db.VarChar(20)
+  created_at    DateTime? @default(now()) @db.Timestamp(6)
+  updated_at    DateTime? @default(now()) @db.Timestamp(6)
+  is_active     Boolean?  @default(true)
+  doctors       doctors?
+  nurses        nurses?
+  patients      patients?
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model wearable_devices {
+  device_id            Int                @id @default(autoincrement())
+  patient_id           Int?
+  device_serial_number String             @unique @db.VarChar(100)
+  device_type          String?            @default("ECG Monitor") @db.VarChar(50)
+  manufacturer         String?            @db.VarChar(100)
+  model                String?            @db.VarChar(100)
+  firmware_version     String?            @db.VarChar(50)
+  battery_level        Int?
+  is_active            Boolean?           @default(true)
+  registered_at        DateTime?          @default(now()) @db.Timestamp(6)
+  last_sync_at         DateTime?          @db.Timestamp(6)
+  patient_sessions     patient_sessions[]
+  patients             patients?          @relation(fields: [patient_id], references: [patient_id], onDelete: Cascade, onUpdate: NoAction)
+}
